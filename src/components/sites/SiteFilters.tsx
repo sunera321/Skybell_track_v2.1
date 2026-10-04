@@ -24,6 +24,7 @@ export function SiteFilters({
     const params = new URLSearchParams(searchParams.toString());
     if (value) params.set(key, value);
     else params.delete(key);
+    params.delete("page"); // new filter → back to the first page
     startTransition(() => {
       router.push(`${pathname}?${params.toString()}`);
     });
@@ -31,9 +32,13 @@ export function SiteFilters({
 
   const debouncedSearch = useCallback(
     (value: string) => {
+      // Without this check the effect below re-navigated to the same URL on every
+      // page load, making the server render the whole list a second time.
+      if (value === (searchParams.get("q") ?? "")) return;
       const params = new URLSearchParams(searchParams.toString());
       if (value) params.set("q", value);
       else params.delete("q");
+      params.delete("page");
       router.push(`${pathname}?${params.toString()}`);
     },
     [pathname, router, searchParams]

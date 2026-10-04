@@ -5,9 +5,13 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { LinkButton } from "@/components/ui/Button";
 import { SiteFilters } from "@/components/sites/SiteFilters";
+import { Pagination, pageFromParams } from "@/components/ui/Pagination";
 import { JOB_STATUS_LABELS, JOB_STATUS_TONE, QUOTATION_STATUS_LABELS, QUOTATION_STATUS_TONE } from "@/lib/labels";
 import { formatDate } from "@/lib/utils";
 import type { Prisma } from "@/generated/prisma/client";
+
+// Rendering every site at once made this page ~1 MB; 25 keeps it light on phones
+const PAGE_SIZE = 25;
 
 export default async function SitesPage({
   searchParams,
@@ -25,10 +29,10 @@ export default async function SitesPage({
   const where: Prisma.SiteWhereInput = {};
   if (q) {
     where.OR = [
-      { customerName: { contains: q } },
-      { address: { contains: q } },
-      { scope: { contains: q } },
-      { contactNumber: { contains: q } },
+      { customerName: { contains: q, mode: "insensitive" } },
+      { address: { contains: q, mode: "insensitive" } },
+      { scope: { contains: q, mode: "insensitive" } },
+      { contactNumber: { contains: q, mode: "insensitive" } },
     ];
   }
   if (engineer) where.engineer = engineer;
@@ -37,14 +41,8 @@ export default async function SitesPage({
   if (quotationStatus)
     where.quotationStatus = quotationStatus as Prisma.EnumQuotationStatusFilter["equals"];
 
-  const [sites, engineerRows, managerRows] = await Promise.all([
-    prisma.site.findMany({
-      where,
-      orderBy: { updatedAt: "desc" },
-      include: {
-        _count: { select: { bomItems: true, photos: true, documents: true, voiceNotes: true } },
-      },
-    }),
+  const [totalSites, engineerRows, managerRows] = await Promise.all([
+    prisma.site.count({ where }),
     prisma.site.findMany({ distinct: ["engineer"], select: { engineer: true }, orderBy: { engineer: "asc" } }),
     prisma.site.findMany({
       distinct: ["microbusinessManager"],
@@ -52,7 +50,17 @@ export default async function SitesPage({
       orderBy: { microbusinessManager: "asc" },
     }),
   ]);
+  const { page, totalPages, skip } = pageFromParams(sp.page, totalSites, PAGE_SIZE);
 
+  const sites = await prisma.site.findMany({
+    where,
+    orderBy: { updatedAt: "desc" },
+    skip,
+    take: PAGE_SIZE,
+    include: {
+      _count: { select: { bomItems: true, photos: true, documents: true, voiceNotes: true } },
+    },
+  });
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -197,6 +205,15 @@ export default async function SitesPage({
               </table>
             </div>
           </Card>
+
+          <Pagination
+            basePath="/sites"
+            params={sp}
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalSites}
+            pageSize={PAGE_SIZE}
+          />
         </>
       )}
     </div>

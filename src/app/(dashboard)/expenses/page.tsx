@@ -9,7 +9,10 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { expenseReceiptUrl } from "@/lib/file-url";
 import { EXPENSE_TYPE_VALUES } from "@/lib/validation";
 import { cn } from "@/lib/utils";
+import { Pagination, pageFromParams } from "@/components/ui/Pagination";
 import type { Prisma } from "@/generated/prisma/client";
+
+const PAGE_SIZE = 30;
 
 export default async function ExpensesPage({
   searchParams,
@@ -37,6 +40,9 @@ export default async function ExpensesPage({
     (e) => (!typeFilter || typeOf(e) === typeFilter) && (!unassignedOnly || e.userId === null)
   );
   const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+  // Totals above cover every matching expense; only the list is paged
+  const { page, totalPages, skip } = pageFromParams(sp.page, expenses.length, PAGE_SIZE);
+  const pageItems = expenses.slice(skip, skip + PAGE_SIZE);
   const byType = EXPENSE_TYPE_VALUES.map((t) => {
     const items = allExpenses.filter((e) => typeOf(e) === t);
     return { type: t, count: items.length, amount: items.reduce((sum, e) => sum + e.amount, 0) };
@@ -108,7 +114,7 @@ export default async function ExpensesPage({
         <>
           {/* Mobile: card list */}
           <div className="grid gap-3 sm:hidden">
-            {expenses.map((e) => (
+            {pageItems.map((e) => (
               <Card key={e.id} className="p-4">
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -172,7 +178,7 @@ export default async function ExpensesPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {expenses.map((e) => (
+                  {pageItems.map((e) => (
                     <tr key={e.id} className="hover:bg-black/[.02]">
                       <td className="px-4 py-3 whitespace-nowrap">{formatDate(e.date)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -220,6 +226,15 @@ export default async function ExpensesPage({
               </table>
             </div>
           </Card>
+
+          <Pagination
+            basePath="/expenses"
+            params={sp}
+            page={page}
+            totalPages={totalPages}
+            totalItems={expenses.length}
+            pageSize={PAGE_SIZE}
+          />
         </>
       )}
     </div>
