@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
+import { logAudit } from "@/lib/audit";
+import { taskSchema } from "@/lib/validation";
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await auth();
+  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { id: siteId } = await params;
+  const site = await prisma.site.findUnique({ where: { id: siteId } });
+  if (!site) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const body = await request.json();
+  const parsed = taskSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const task = await prisma.task.create({
+    data: { siteId, ...parsed.data },
+  });
+
+  await logAudit({
+    userId: session.user.id,
+    action: "task.create",
+    entityType: "Site",
+    entityId: siteId,
+    metadata: { siteId, detail: task.description },
+  });
+
+  return NextResponse.json({ task }, { status: 201 });
+}
