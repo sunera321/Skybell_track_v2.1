@@ -1,7 +1,9 @@
 generator client {
   provider      = "prisma-client"
   output        = "../src/generated/prisma"
-  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+  // Pure-JS engine + the "pg" driver (see src/lib/prisma.ts). The native Rust
+  // engine couldn't be located by Turbopack-bundled code on Vercel.
+  engineType    = "client"
 }
 
 datasource db {
