@@ -30,7 +30,12 @@ const links = [
 export function Nav({
   user,
 }: {
-  user: { name?: string | null; email?: string | null; role: "ADMIN" | "STAFF" };
+  user: {
+    name?: string | null;
+    email?: string | null;
+    role: "ADMIN" | "STAFF";
+    branchName: string;
+  };
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -40,8 +45,8 @@ export function Nav({
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2 font-semibold text-foreground">
+        <div className="flex min-w-0 items-center gap-6">
+          <Link href="/" className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
             <Image
               src="/skybell-logo.png"
               alt="Skybell"
@@ -50,6 +55,9 @@ export function Nav({
               preload
               className="h-8 w-auto"
             />
+            <span className="truncate rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+              {user.branchName}
+            </span>
           </Link>
           <nav className="hidden items-center gap-1 md:flex">
             {visibleLinks.map((link) => {

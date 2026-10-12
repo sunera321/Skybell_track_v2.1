@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { bomItemSchema } from "@/lib/validation";
@@ -9,11 +9,13 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ bomItemId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { bomItemId } = await params;
-  const existing = await prisma.bomItem.findUnique({ where: { id: bomItemId } });
+  const existing = await prisma.bomItem.findFirst({
+    where: { id: bomItemId, site: { branchId: user.branchId } },
+  });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const body = await request.json();
@@ -28,7 +30,8 @@ export async function PATCH(
   });
 
   await logAudit({
-    userId: session.user.id,
+    userId: user.id,
+    branchId: user.branchId,
     action: "bom.update",
     entityType: "Site",
     entityId: bomItem.siteId,
@@ -48,17 +51,23 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ bomItemId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { bomItemId } = await params;
+  const owned = await prisma.bomItem.count({
+    where: { id: bomItemId, site: { branchId: user.branchId } },
+  });
+  if (!owned) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
   const deleted = await prisma.bomItem
     .delete({ where: { id: bomItemId } })
     .catch((err) => logger.warn({ err, bomItemId }, "bom item delete failed"));
 
   if (deleted) {
     await logAudit({
-      userId: session.user.id,
+      userId: user.id,
+      branchId: user.branchId,
       action: "bom.delete",
       entityType: "Site",
       entityId: deleted.siteId,

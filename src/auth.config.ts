@@ -26,6 +26,8 @@ export const authConfig = {
         token.role = user.role;
         token.id = user.id;
         token.mustResetPassword = user.mustResetPassword;
+        token.branchId = user.branchId;
+        token.branchName = user.branchName;
       }
       return token;
     },
@@ -34,6 +36,10 @@ export const authConfig = {
         session.user.id = token.id as string;
         session.user.role = token.role as "ADMIN" | "STAFF";
         session.user.mustResetPassword = token.mustResetPassword as boolean;
+        // Missing on tokens issued before branches existed; those sessions
+        // are sent back to the login page (see src/proxy.ts).
+        session.user.branchId = token.branchId as string;
+        session.user.branchName = token.branchName as string;
       }
       return session;
     },

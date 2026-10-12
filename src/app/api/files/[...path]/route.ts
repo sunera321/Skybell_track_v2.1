@@ -1,6 +1,7 @@
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
 import { readUploadedFile, mimeTypeFor, type UploadKind } from "@/lib/storage";
 import { logger } from "@/lib/logger";
 
@@ -12,8 +13,8 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const segments = await params;
   const [siteId, kind, ...rest] = segments.path;
@@ -22,6 +23,10 @@ export async function GET(
   if (!siteId || !kind || !filename || !VALID_KINDS.includes(kind as UploadKind)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+
+  // Files are only served to users of the site's own branch
+  const owned = await prisma.site.count({ where: { id: siteId, branchId: user.branchId } });
+  if (!owned) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   try {
     const data = await readUploadedFile(siteId, kind as UploadKind, filename);

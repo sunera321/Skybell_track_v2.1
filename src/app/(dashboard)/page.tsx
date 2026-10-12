@@ -12,32 +12,34 @@ export default async function DashboardPage() {
   const user = await requireUser();
 
   const isAdmin = user.role === "ADMIN";
+  const branch = { branchId: user.branchId };
 
   const [totalSites, byStatus, recentSites, locatedSites, expenseTotal, unassignedTotal, bomCount] =
     await Promise.all([
-      prisma.site.count(),
-      prisma.site.groupBy({ by: ["jobStatus"], _count: { _all: true } }),
+      prisma.site.count({ where: branch }),
+      prisma.site.groupBy({ by: ["jobStatus"], where: branch, _count: { _all: true } }),
       prisma.site.findMany({
+        where: branch,
         orderBy: { updatedAt: "desc" },
         take: 6,
         select: { id: true, customerName: true, engineer: true, jobStatus: true, updatedAt: true },
       }),
       prisma.site.findMany({
-        where: { lat: { not: null }, lng: { not: null } },
+        where: { ...branch, lat: { not: null }, lng: { not: null } },
         select: { id: true, customerName: true, address: true, lat: true, lng: true },
       }),
       // Staff see their own spend; admins see everyone's
       prisma.travelExpense.aggregate({
-        where: isAdmin ? {} : { userId: user.id },
+        where: isAdmin ? branch : { ...branch, userId: user.id },
         _sum: { amount: true },
       }),
       // Expenses not yet assigned to anyone (e.g. imported from the client's sheet)
       prisma.travelExpense.aggregate({
-        where: { userId: null },
+        where: { ...branch, userId: null },
         _sum: { amount: true },
         _count: { _all: true },
       }),
-      prisma.bomItem.count(),
+      prisma.bomItem.count({ where: { site: branch } }),
     ]);
 
   const statusMap = new Map<string, number>(
@@ -52,7 +54,7 @@ export default async function DashboardPage() {
       <h1 className="mb-1 text-xl font-semibold text-foreground">
         Welcome back, {user.name?.split(" ")[0] ?? "there"}
       </h1>
-      <p className="mb-5 text-sm text-muted">Here&apos;s what&apos;s happening across Skybell site visits.</p>
+      <p className="mb-5 text-sm text-muted">Here&apos;s what&apos;s happening across {user.branchName} site visits.</p>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <StatCard icon={Building2} label="Total sites" value={totalSites} href="/sites" />

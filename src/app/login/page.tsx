@@ -7,7 +7,7 @@ import { LoginForm } from "./LoginForm";
 
 export default async function LoginPage() {
   const session = await auth();
-  if (session?.user) redirect("/");
+  if (session?.user?.branchId) redirect("/");
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">

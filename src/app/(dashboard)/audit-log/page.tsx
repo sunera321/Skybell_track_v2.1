@@ -103,12 +103,12 @@ export default async function AuditLogPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const sp = await searchParams;
   const userFilter = typeof sp.user === "string" ? sp.user : "";
   const groupFilter = typeof sp.activity === "string" ? sp.activity : "";
 
-  const where: Prisma.AuditLogWhereInput = {};
+  const where: Prisma.AuditLogWhereInput = { branchId: admin.branchId };
   if (userFilter) where.userId = userFilter;
   if (groupFilter && ACTION_GROUPS[groupFilter]) {
     where.OR = groupFilter.split("|").map((prefix) =>
@@ -123,13 +123,17 @@ export default async function AuditLogPage({
       take: 300,
       include: { user: { select: { name: true, email: true } } },
     }),
-    prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({
+      where: { branchId: admin.branchId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
 
   // Resolve site names in one query; deleted sites fall back to the logged name
   const siteIds = [...new Set(entries.map(siteIdOf).filter((id): id is string => !!id))];
   const sites = await prisma.site.findMany({
-    where: { id: { in: siteIds } },
+    where: { id: { in: siteIds }, branchId: admin.branchId },
     select: { id: true, customerName: true },
   });
   const siteNames = new Map(sites.map((s) => [s.id, s.customerName]));

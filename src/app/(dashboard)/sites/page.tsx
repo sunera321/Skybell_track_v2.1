@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus, Download, MapPin, Image as ImageIcon, FileText, Mic } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/session";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { LinkButton } from "@/components/ui/Button";
@@ -18,6 +19,8 @@ export default async function SitesPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  const user = await requireUser();
+  const branch = { branchId: user.branchId };
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
   const engineer = typeof sp.engineer === "string" ? sp.engineer : "";
@@ -26,7 +29,7 @@ export default async function SitesPage({
   const jobStatus = typeof sp.jobStatus === "string" ? sp.jobStatus : "";
   const quotationStatus = typeof sp.quotationStatus === "string" ? sp.quotationStatus : "";
 
-  const where: Prisma.SiteWhereInput = {};
+  const where: Prisma.SiteWhereInput = { ...branch };
   if (q) {
     where.OR = [
       { customerName: { contains: q, mode: "insensitive" } },
@@ -43,8 +46,14 @@ export default async function SitesPage({
 
   const [totalSites, engineerRows, managerRows] = await Promise.all([
     prisma.site.count({ where }),
-    prisma.site.findMany({ distinct: ["engineer"], select: { engineer: true }, orderBy: { engineer: "asc" } }),
     prisma.site.findMany({
+      where: branch,
+      distinct: ["engineer"],
+      select: { engineer: true },
+      orderBy: { engineer: "asc" },
+    }),
+    prisma.site.findMany({
+      where: branch,
       distinct: ["microbusinessManager"],
       select: { microbusinessManager: true },
       orderBy: { microbusinessManager: "asc" },

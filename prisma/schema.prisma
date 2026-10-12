@@ -43,6 +43,19 @@ enum DocType {
   OTHER
 }
 
+// A separately run business (e.g. "Skybell", "Havelock - Telecom"). Users only
+// ever see the sites, expenses, team and audit log of their own branch.
+model Branch {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  users          User[]
+  sites          Site[]
+  travelExpenses TravelExpense[]
+  auditLogs      AuditLog[]
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -51,6 +64,8 @@ model User {
   role         Role     @default(STAFF)
   mustResetPassword Boolean @default(false)
   createdAt    DateTime @default(now())
+  branchId     String
+  branch       Branch   @relation(fields: [branchId], references: [id])
 
   sitesCreated   Site[]         @relation("SiteCreatedBy")
   photos         Photo[]
@@ -64,6 +79,8 @@ model AuditLog {
   id         String   @id @default(cuid())
   userId     String?
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  branchId   String?
+  branch     Branch?  @relation(fields: [branchId], references: [id])
   action     String
   entityType String
   entityId   String
@@ -73,6 +90,7 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([userId])
   @@index([createdAt])
+  @@index([branchId])
 }
 
 model Site {
@@ -97,6 +115,8 @@ model Site {
   lng         Float?
   geocodedAt  DateTime?
 
+  branchId    String
+  branch      Branch   @relation(fields: [branchId], references: [id])
   createdById String?
   createdBy   User?    @relation("SiteCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime @default(now())
@@ -109,6 +129,7 @@ model Site {
   travelExpenses TravelExpense[]
   tasks          Task[]
 
+  @@index([branchId])
   @@index([jobStatus])
   @@index([engineer])
   @@index([microbusinessManager])
@@ -189,6 +210,8 @@ model TravelExpense {
   site                Site?    @relation(fields: [siteId], references: [id], onDelete: SetNull)
   userId              String?
   user                User?    @relation(fields: [userId], references: [id])
+  branchId            String
+  branch              Branch   @relation(fields: [branchId], references: [id])
   date                DateTime
   // "PickMe", "Public transport", "Food" or "Other" — mirrors the client's sheet
   type                String?
@@ -205,4 +228,5 @@ model TravelExpense {
 
   @@index([userId])
   @@index([siteId])
+  @@index([branchId])
 }

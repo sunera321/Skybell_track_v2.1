@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { travelExpenseSchema } from "@/lib/validation";
 import { saveExpenseReceipt } from "@/lib/storage";
@@ -8,11 +8,14 @@ import { saveExpenseReceipt } from "@/lib/storage";
 export const runtime = "nodejs";
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const expenses = await prisma.travelExpense.findMany({
-    where: session.user.role === "ADMIN" ? {} : { userId: session.user.id },
+    where:
+      user.role === "ADMIN"
+        ? { branchId: user.branchId }
+        : { branchId: user.branchId, userId: user.id },
     orderBy: { date: "desc" },
     include: { site: { select: { customerName: true } }, user: { select: { name: true } } },
   });
@@ -21,8 +24,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const formData = await request.formData();
   const parsed = travelExpenseSchema.safeParse({
@@ -44,6 +47,11 @@ export async function POST(request: NextRequest) {
   const { siteId, date, purpose, amount, distanceKm, type, tripId, transportMode, fromLocation, toLocation } =
     parsed.data;
 
+  if (siteId) {
+    const site = await prisma.site.count({ where: { id: siteId, branchId: user.branchId } });
+    if (!site) return NextResponse.json({ error: "Site not found" }, { status: 400 });
+  }
+
   let expense = await prisma.travelExpense.create({
     data: {
       siteId: siteId || null,
@@ -56,7 +64,8 @@ export async function POST(request: NextRequest) {
       transportMode,
       fromLocation,
       toLocation,
-      userId: session.user.id,
+      userId: user.id,
+      branchId: user.branchId,
     },
   });
 
@@ -70,7 +79,8 @@ export async function POST(request: NextRequest) {
   }
 
   await logAudit({
-    userId: session.user.id,
+    userId: user.id,
+    branchId: user.branchId,
     action: "expense.create",
     entityType: "TravelExpense",
     entityId: expense.id,

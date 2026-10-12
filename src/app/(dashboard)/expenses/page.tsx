@@ -23,7 +23,10 @@ export default async function ExpensesPage({
   const sp = await searchParams;
   const typeFilter = typeof sp.type === "string" ? sp.type : "";
   const unassignedOnly = sp.assigned === "none";
-  const where: Prisma.TravelExpenseWhereInput = user.role === "ADMIN" ? {} : { userId: user.id };
+  const where: Prisma.TravelExpenseWhereInput =
+    user.role === "ADMIN"
+      ? { branchId: user.branchId }
+      : { branchId: user.branchId, userId: user.id };
 
   const [allExpenses, sites] = await Promise.all([
     prisma.travelExpense.findMany({
@@ -31,7 +34,11 @@ export default async function ExpensesPage({
       orderBy: { date: "desc" },
       include: { site: { select: { id: true, customerName: true } }, user: { select: { name: true } } },
     }),
-    prisma.site.findMany({ select: { id: true, customerName: true }, orderBy: { customerName: "asc" } }),
+    prisma.site.findMany({
+      where: { branchId: user.branchId },
+      select: { id: true, customerName: true },
+      orderBy: { customerName: "asc" },
+    }),
   ]);
 
   // Expenses entered before types existed count as "Other"

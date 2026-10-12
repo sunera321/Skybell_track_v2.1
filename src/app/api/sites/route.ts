@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
 import { siteSchema } from "@/lib/validation";
 import { logAudit } from "@/lib/audit";
 import type { Prisma } from "@/generated/prisma/client";
 
 export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = request.nextUrl;
   const q = searchParams.get("q")?.trim();
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   const jobStatus = searchParams.get("jobStatus")?.trim();
   const quotationStatus = searchParams.get("quotationStatus")?.trim();
 
-  const where: Prisma.SiteWhereInput = {};
+  const where: Prisma.SiteWhereInput = { branchId: user.branchId };
   if (q) {
     where.OR = [
       { customerName: { contains: q } },
@@ -43,8 +43,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await request.json();
   const parsed = siteSchema.safeParse(body);
@@ -55,12 +55,14 @@ export async function POST(request: NextRequest) {
   const site = await prisma.site.create({
     data: {
       ...parsed.data,
-      createdById: session.user.id,
+      branchId: user.branchId,
+      createdById: user.id,
     },
   });
 
   await logAudit({
-    userId: session.user.id,
+    userId: user.id,
+    branchId: user.branchId,
     action: "site.create",
     entityType: "Site",
     entityId: site.id,

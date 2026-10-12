@@ -13,6 +13,13 @@ async function main() {
     return;
   }
 
+  // The original branch; the add_branches migration creates it with this id
+  const branch = await prisma.branch.upsert({
+    where: { name: "Skybell" },
+    update: {},
+    create: { id: "skybell", name: "Skybell" },
+  });
+
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await prisma.user.create({
     data: {
@@ -21,6 +28,7 @@ async function main() {
       passwordHash,
       role: "ADMIN",
       mustResetPassword: true,
+      branchId: branch.id,
     },
   });
 

@@ -1,15 +1,20 @@
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/session";
 import { Card, CardHeader, CardTitle, CardBody } from "@/components/ui/Card";
 import { SiteForm } from "@/components/sites/SiteForm";
 
 export default async function NewSitePage() {
+  const user = await requireUser();
+  const branch = { branchId: user.branchId };
   const [engineerRows, managerRows] = await Promise.all([
     prisma.site.findMany({
+      where: branch,
       distinct: ["engineer"],
       select: { engineer: true },
       orderBy: { engineer: "asc" },
     }),
     prisma.site.findMany({
+      where: branch,
       distinct: ["microbusinessManager"],
       select: { microbusinessManager: true },
       orderBy: { microbusinessManager: "asc" },

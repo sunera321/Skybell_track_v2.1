@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
 import { userSchema } from "@/lib/validation";
 import { logAudit } from "@/lib/audit";
 
@@ -11,11 +11,12 @@ function generateTempPassword() {
 }
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "ADMIN")
+  const user = await getUser();
+  if (!user || user.role !== "ADMIN")
     return NextResponse.json({ error: "Admin only" }, { status: 403 });
 
   const users = await prisma.user.findMany({
+    where: { branchId: user.branchId },
     orderBy: { createdAt: "asc" },
     select: { id: true, name: true, email: true, role: true, createdAt: true, mustResetPassword: true },
   });
@@ -24,8 +25,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "ADMIN")
+  const user = await getUser();
+  if (!user || user.role !== "ADMIN")
     return NextResponse.json({ error: "Admin only" }, { status: 403 });
 
   const body = await request.json();
@@ -43,24 +44,27 @@ export async function POST(request: NextRequest) {
   const tempPassword = generateTempPassword();
   const passwordHash = await bcrypt.hash(tempPassword, 10);
 
-  const user = await prisma.user.create({
+  const created = await prisma.user.create({
     data: {
       name: parsed.data.name,
       email,
       role: parsed.data.role,
       passwordHash,
       mustResetPassword: true,
+      // New team members join the admin's own branch
+      branchId: user.branchId,
     },
     select: { id: true, name: true, email: true, role: true, createdAt: true, mustResetPassword: true },
   });
 
   await logAudit({
-    userId: session.user.id,
+    userId: user.id,
+    branchId: user.branchId,
     action: "user.create",
     entityType: "User",
-    entityId: user.id,
-    metadata: { email: user.email, role: user.role },
+    entityId: created.id,
+    metadata: { email: created.email, role: created.role },
   });
 
-  return NextResponse.json({ user, tempPassword }, { status: 201 });
+  return NextResponse.json({ user: created, tempPassword }, { status: 201 });
 }

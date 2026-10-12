@@ -21,6 +21,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const user = await prisma.user.findUnique({
           where: { email: email.toLowerCase().trim() },
+          include: { branch: { select: { name: true } } },
         });
         if (!user) return null;
 
@@ -33,6 +34,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email: user.email,
           role: user.role,
           mustResetPassword: user.mustResetPassword,
+          branchId: user.branchId,
+          branchName: user.branch.name,
         };
       },
     }),
@@ -42,6 +45,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (!user.id) return;
       await logAudit({
         userId: user.id,
+        branchId: user.branchId,
         action: "user.login",
         entityType: "User",
         entityId: user.id,

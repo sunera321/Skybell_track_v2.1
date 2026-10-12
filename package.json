@@ -9,7 +9,8 @@
     "lint": "eslint",
     "seed:admin": "tsx scripts/seed.ts",
     "seed:import": "tsx scripts/import-xlsx.ts",
-    "storage:push": "tsx scripts/push-uploads.ts"
+    "storage:push": "tsx scripts/push-uploads.ts",
+    "branch:create": "tsx scripts/create-branch.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^6.19.3",

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { saveUploadedFile } from "@/lib/storage";
 
@@ -10,11 +10,11 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id: siteId } = await params;
-  const site = await prisma.site.findUnique({ where: { id: siteId } });
+  const site = await prisma.site.findFirst({ where: { id: siteId, branchId: user.branchId } });
   if (!site) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const formData = await request.formData();
@@ -36,12 +36,13 @@ export async function POST(
       filename,
       durationSeconds,
       label: typeof label === "string" && label ? label : null,
-      recordedById: session.user.id,
+      recordedById: user.id,
     },
   });
 
   await logAudit({
-    userId: session.user.id,
+    userId: user.id,
+    branchId: user.branchId,
     action: "voiceNote.upload",
     entityType: "Site",
     entityId: siteId,

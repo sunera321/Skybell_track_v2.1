@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
 import { resolveLocationInput } from "@/lib/geo";
 import { logger } from "@/lib/logger";
 
@@ -40,11 +40,11 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
-  const site = await prisma.site.findUnique({ where: { id } });
+  const site = await prisma.site.findFirst({ where: { id, branchId: user.branchId } });
   if (!site) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const body = await parseBody(request);

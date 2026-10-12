@@ -101,7 +101,7 @@ function findHeaderRow(ws: ExcelJS.Worksheet): number | null {
   return null;
 }
 
-async function importSiteSheet(ws: ExcelJS.Worksheet, adminUserId: string) {
+async function importSiteSheet(ws: ExcelJS.Worksheet, adminUserId: string, branchId: string) {
   const created: ImportedSite[] = [];
   const skipped: string[] = [];
   const headerRow = findHeaderRow(ws);
@@ -163,6 +163,7 @@ async function importSiteSheet(ws: ExcelJS.Worksheet, adminUserId: string) {
         uatStatus: get(r, "uat") || null,
         emailToMb: get(r, "email to mb") || null,
         createdById: adminUserId,
+        branchId,
       },
     });
 
@@ -321,7 +322,7 @@ function parseDate(raw: ExcelJS.CellValue): Date | null {
   return text && !Number.isNaN(d.getTime()) ? d : null;
 }
 
-async function importExpenseSheet(ws: ExcelJS.Worksheet) {
+async function importExpenseSheet(ws: ExcelJS.Worksheet, branchId: string) {
   let created = 0;
   const skipped: string[] = [];
 
@@ -354,6 +355,7 @@ async function importExpenseSheet(ws: ExcelJS.Worksheet) {
           type,
           date,
           amount,
+          branchId,
           tripId: get(r, "trip id") || null,
           transportMode: mode || null,
           fromLocation: from || null,
@@ -381,8 +383,9 @@ async function main() {
   }
 
   const [existingSiteCount, existingExpenseCount] = await Promise.all([
-    prisma.site.count(),
-    prisma.travelExpense.count(),
+    // Data is imported into the admin's branch
+    prisma.site.count({ where: { branchId: admin.branchId } }),
+    prisma.travelExpense.count({ where: { branchId: admin.branchId } }),
   ]);
   if (existingSiteCount > 0 || existingExpenseCount > 0) {
     console.log(
@@ -401,7 +404,7 @@ async function main() {
   // Every tab other than the BOM and expenses tabs is a site list
   for (const ws of workbook.worksheets) {
     if (ws.name === BOM_SHEET || ws.name === EXPENSE_SHEET) continue;
-    const { created, skipped } = await importSiteSheet(ws, admin.id);
+    const { created, skipped } = await importSiteSheet(ws, admin.id, admin.branchId);
     console.log(`Imported ${created.length} sites from "${ws.name}"`);
     allSites.push(...created);
     warnings.push(...skipped.map((s) => `"${ws.name}" ${s}`));
@@ -413,7 +416,7 @@ async function main() {
 
   const expenseSheet = workbook.getWorksheet(EXPENSE_SHEET);
   let expenseSummary = { created: 0, skipped: [] as string[] };
-  if (expenseSheet) expenseSummary = await importExpenseSheet(expenseSheet);
+  if (expenseSheet) expenseSummary = await importExpenseSheet(expenseSheet, admin.branchId);
   warnings.push(...expenseSummary.skipped.map((s) => `"${EXPENSE_SHEET}" ${s}`));
 
   console.log("\n--- Import summary ---");

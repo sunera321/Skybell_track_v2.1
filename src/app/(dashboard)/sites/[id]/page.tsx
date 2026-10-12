@@ -19,8 +19,8 @@ export default async function SiteDetailPage({
   const { id } = await params;
   const user = await requireUser();
 
-  const site = await prisma.site.findUnique({
-    where: { id },
+  const site = await prisma.site.findFirst({
+    where: { id, branchId: user.branchId },
     include: {
       bomItems: { orderBy: { createdAt: "asc" } },
       photos: {

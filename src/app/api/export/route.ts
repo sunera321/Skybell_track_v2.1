@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
 import { JOB_STATUS_LABELS, QUOTATION_STATUS_LABELS } from "@/lib/labels";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -208,17 +208,21 @@ function addExpenseSheet(workbook: ExcelJS.Workbook, expenses: ExpenseRow[]) {
 }
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const [sites, expenses] = await Promise.all([
     prisma.site.findMany({
+      where: { branchId: user.branchId },
       orderBy: [{ engineer: "asc" }, { customerName: "asc" }],
       include: { bomItems: { orderBy: { createdAt: "asc" } } },
     }),
     prisma.travelExpense.findMany({
       // Staff only see their own expenses, as on the Expenses page
-      where: session.user.role === "ADMIN" ? {} : { userId: session.user.id },
+      where:
+        user.role === "ADMIN"
+          ? { branchId: user.branchId }
+          : { branchId: user.branchId, userId: user.id },
       orderBy: [{ date: "asc" }, { createdAt: "asc" }],
       include: { site: { select: { customerName: true } }, user: { select: { name: true } } },
     }),

@@ -23,7 +23,8 @@ export async function proxy(request: NextRequest) {
   }
 
   const session = await auth();
-  if (!session?.user) {
+  // Sessions from before branches existed carry no branch — sign in again
+  if (!session?.user?.branchId) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);

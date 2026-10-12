@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/session";
 import { Card } from "@/components/ui/Card";
 import { MapView } from "@/components/map/MapView";
 import { GeocodeAllButton } from "@/components/sites/GeocodeAllButton";
 
 export default async function MapPage() {
+  const user = await requireUser();
   const sites = await prisma.site.findMany({
+    where: { branchId: user.branchId },
     orderBy: { customerName: "asc" },
     select: { id: true, customerName: true, address: true, lat: true, lng: true },
   });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getUser } from "@/lib/session";
 import { readExpenseReceipt, mimeTypeFor } from "@/lib/storage";
 import { logger } from "@/lib/logger";
 
@@ -10,13 +10,15 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ expenseId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { expenseId } = await params;
-  const expense = await prisma.travelExpense.findUnique({ where: { id: expenseId } });
+  const expense = await prisma.travelExpense.findFirst({
+    where: { id: expenseId, branchId: user.branchId },
+  });
   if (!expense?.receiptFilename) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (session.user.role !== "ADMIN" && expense.userId !== session.user.id) {
+  if (user.role !== "ADMIN" && expense.userId !== user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
